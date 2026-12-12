@@ -627,7 +627,8 @@ function signedIn(s){
 async function signOut(){
  const n=pending().n;
  if(n&&!confirm(`${n} change${n>1?'s have':' has'} not reached the server yet. Sign out anyway and lose ${n>1?'them':'it'}?`))return;
- closeSheet();try{await sb.auth.signOut({scope:'local'})}catch(e){}
+ closeSheet();try{const sub=await currentSub();if(sub){await sb.from('task_push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(e){}
+ try{await sb.auth.signOut({scope:'local'})}catch(e){}
  localStorage.removeItem(ck(USER));localStorage.removeItem('tasks.lastUser');USER=null;AUTHED=false;S=blank();state='';showLogin();
 }
 async function boot(){
@@ -657,11 +658,47 @@ function drawSettings(){
   <form class="setrow sub" data-addar="${sp.id}"><input placeholder="Add an area to ${esc(sp.name)}" aria-label="New area"><button class="btn">Add</button></form></div>`).join('')}
  <form class="setrow setsp" data-addsp="1"><input placeholder="Add a company" aria-label="New company"><button class="btn">Add</button></form>
  ${ns?`<div class="lbl" style="margin-top:16px">Sample tasks</div><p class="note">The test tasks, meetings and inbox notes from the prototype.</p><button class="btn" id="s_rmsample">Remove the ${ns} sample items</button>`:''}
+ <div class="lbl" style="margin-top:16px">Reminder alerts</div><div id="s_alerts"><p class="note">Checking this device…</p></div>
  <div class="acts" style="margin-top:18px"><button class="btn warn" id="s_out">Sign out</button><span class="sp"></span><button class="btn" id="s_sync">Refresh</button><button class="btn pri" id="s_close">Done</button></div>`;
  const ss=document.getElementById('setsync'),st=document.getElementById('sync');if(ss&&st)ss.textContent=st.textContent?st.textContent+'.':'';
+ drawAlerts();
 }
+/* reminder alerts (web push) */
+let REG=null,VKEY=localStorage.getItem('tasks.vapid')||'';
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+const u8=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+async function pushKey(){if(VKEY)return VKEY;const{data,error}=await sb.functions.invoke('task-push',{body:{action:'key'}});if(error||!data||!data.public_key)throw new Error('key');VKEY=data.public_key;localStorage.setItem('tasks.vapid',VKEY);return VKEY}
+async function currentSub(){try{return REG&&REG.pushManager?await REG.pushManager.getSubscription():null}catch(e){return null}}
+async function saveSub(sub){const j=sub.toJSON();const dev=IOS?(STANDALONE?'iPhone or iPad':'iOS browser'):(/Mac/.test(navigator.platform)?'Mac':navigator.platform||'device');
+ const{error}=await sb.from('task_push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,device:dev},{onConflict:'endpoint'});if(error)throw error}
+async function drawAlerts(){const box=document.getElementById('s_alerts');if(!box)return;
+ if('serviceWorker' in navigator&&!REG&&location.protocol==='https:'){try{REG=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),3000))])}catch(e){}}const put=h=>{const b=document.getElementById('s_alerts');if(b)b.innerHTML=h};
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!REG){
+  put(`<p class="note">${IOS&&!STANDALONE?'On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen). Open it from there and turn alerts on here.':'This browser can’t show alerts. Use Safari, or the app on your Home Screen or Dock.'}</p>`);return}
+ if(window.Notification&&Notification.permission==='denied'){put(`<p class="note">Alerts are blocked for this app. Allow them in this device’s notification settings, then come back here.</p>`);return}
+ const sub=await currentSub();
+ if(sub){try{await saveSub(sub)}catch(e){}
+  put(`<p class="note">On for this device. You get an alert at each task’s “Remind me at” time.</p><div class="acts"><button class="btn" id="s_atest">Send a test</button><button class="btn" id="s_aoff">Turn off</button></div>`)}
+ else{put(`<p class="note">Get an alert on this device at each task’s “Remind me at” time.</p><button class="btn pri" id="s_aon">Turn on alerts</button>`);pushKey().catch(()=>{})}
+}
+async function alertsOn(btn){
+ if(!VKEY){try{await pushKey()}catch(e){toast('Couldn’t reach the server. Try again.');return}}
+ btn.disabled=true;
+ try{const sub=await REG.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(VKEY)});await saveSub(sub);toast('Alerts are on for this device')}
+ catch(e){toast(window.Notification&&Notification.permission==='denied'?'Alerts were not allowed':'Couldn’t turn alerts on. Try again.')}
+ drawAlerts();
+}
+async function alertsTest(btn){btn.disabled=true;btn.textContent='Sending…';
+ const{data,error}=await sb.functions.invoke('task-push',{body:{action:'test'}});
+ toast(error||!data?'Couldn’t send the test. Try again.':data.sent?'Test sent. It should show in a few seconds.':'No device got the test. Turn alerts off and on again.');
+ btn.disabled=false;btn.textContent='Send a test'}
+async function alertsOff(){const sub=await currentSub();if(sub){const ep=sub.endpoint;try{await sub.unsubscribe()}catch(e){}await sb.from('task_push_subs').delete().eq('endpoint',ep)}toast('Alerts are off for this device');drawAlerts()}
 SH.addEventListener('click',e=>{if(!SET)return;
  if(e.target.id==='s_out'){signOut();return}
+ if(e.target.id==='s_aon'){alertsOn(e.target);return}
+ if(e.target.id==='s_atest'){alertsTest(e.target);return}
+ if(e.target.id==='s_aoff'){alertsOff();return}
  if(e.target.id==='s_sync'){sync(true).then(()=>{if(SET)drawSettings()});return}
  if(e.target.id==='s_rmsample'){if(!confirm('Remove all the sample tasks, meetings and inbox notes? Your own tasks stay.'))return;
   const gone=new Set(S.tasks.filter(t=>t.sample).map(t=>t.id));S.tasks=S.tasks.filter(t=>!t.sample);for(const t of S.tasks)if(t.blocked_by.some(b=>gone.has(b)))t.blocked_by=t.blocked_by.filter(b=>!gone.has(b));
@@ -684,7 +721,7 @@ SH.addEventListener('submit',e=>{if(!SET)return;e.preventDefault();const f=e.tar
  render();drawSettings();
 });
 document.getElementById('sopen').addEventListener('click',openSettings);
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>{REG=r}).catch(()=>{});
 boot();
 }
 </script>
