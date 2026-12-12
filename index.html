@@ -604,13 +604,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(editing||SET)clo
 let LSTEP=1,LMAIL=localStorage.getItem('tasks.email')||'';
 function showLogin(msg){
  document.body.classList.add('out');closeSheet();closeDiag();
- V.innerHTML=`<div class="login"><h2>Sign in</h2>${LSTEP===1?`<p class="note">I'll email you a sign-in code.</p><form id="lf1"><div class="fld"><label for="lemail">Email</label><input id="lemail" type="email" autocomplete="email" required value="${esc(LMAIL)}"></div><button class="btn pri" style="width:100%">Send code</button></form>`:`<p class="note">Check ${esc(LMAIL)}. Type the code from the email here, or open the link in it on this device.</p><form id="lf2"><div class="fld"><label for="lcode">Code</label><input id="lcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required></div><button class="btn pri" style="width:100%">Sign in</button><div class="acts"><button type="button" class="btn" id="lback">Use another email</button><button type="button" class="btn" id="lresend">Send a new code</button></div></form>`}<p class="lerr" id="lerr" role="alert">${esc(msg||'')}</p></div>`;
+ V.innerHTML=`<div class="login"><h2>Sign in</h2>${LSTEP===1?`<p class="note">I'll email you a sign-in code. You stay signed in on this device after that.</p><form id="lf1"><div class="fld"><label for="lemail">Email</label><input id="lemail" type="email" autocomplete="email" required value="${esc(LMAIL)}"></div><button class="btn pri" style="width:100%">Send code</button></form>`:`<p class="note">Check ${esc(LMAIL)}. Type the code from the email here, or open the link in it on this device.</p><form id="lf2"><div class="fld"><label for="lcode">Code</label><input id="lcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required></div><button class="btn pri" style="width:100%">Sign in</button><div class="acts"><button type="button" class="btn" id="lback">Use another email</button><button type="button" class="btn" id="lresend">Send a new code</button></div></form>`}<p class="lerr" id="lerr" role="alert">${esc(msg||'')}</p></div>`;
  status();
 }
 const lerr=m=>{const e=document.getElementById('lerr');if(e)e.textContent=m};
 async function sendCode(){
- lerr('');const{error}=await sb.auth.signInWithOtp({email:LMAIL,options:{emailRedirectTo:location.origin+location.pathname}});
- if(error){lerr(error.message);return false}return true;
+ lerr('');const{error}=await sb.auth.signInWithOtp({email:LMAIL,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+ if(error){lerr(/signup|not allowed|not found/i.test(error.message)?'That email has no account here.':/rate|seconds|too many/i.test(error.message)?'Too many emails just now. Wait a few minutes and try again.':error.message);return false}return true;
 }
 V.addEventListener('submit',async e=>{
  if(e.target.id==='lf1'){const m=document.getElementById('lemail').value.trim();if(!m)return;LMAIL=m;localStorage.setItem('tasks.email',m);const b=e.target.querySelector('button');b.disabled=true;b.textContent='Sending…';if(await sendCode()){LSTEP=2;showLogin();setTimeout(()=>{const c=document.getElementById('lcode');if(c)c.focus()},30)}else{b.disabled=false;b.textContent='Send code'}}
