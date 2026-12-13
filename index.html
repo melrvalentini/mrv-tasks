@@ -44,6 +44,8 @@ h1{font-size:30px;line-height:1.05;margin:0;font-weight:600;letter-spacing:.02em
 .grp .chip{min-height:32px;padding:4px 12px;font-size:13px}
 .dico{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--edge);background:var(--panel);color:var(--alu);display:grid;place-items:center;padding:0}
 .dico:hover{border-color:var(--acc);color:var(--acc)}
+#ropen.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .chip.g[aria-pressed=true]{background:var(--accsoft);color:var(--acc);border-color:var(--acc)}
 .tog{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--mute);padding:0 6px;min-height:38px}
 .tog input{width:18px;height:18px;accent-color:var(--acc)}
@@ -55,6 +57,7 @@ main{max-width:1400px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
 .space>h2{display:flex;gap:8px;align-items:baseline;margin:2px 4px 8px;font-size:15px;line-height:1.1;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
 .space>h2 small{margin-left:auto}
 .space>h2 .ico{align-self:center}
+.space>h2:last-child{margin-bottom:2px}
 .space>h2 small{font-size:12px;font-weight:400;color:var(--mute);letter-spacing:0;text-transform:none}
 .area{background:var(--panel);border-radius:12px;margin-bottom:10px;border:1px solid var(--line)}
 .area>header{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}
@@ -148,7 +151,7 @@ textarea{width:100%;border:1px solid var(--line);background:var(--panel);border-
  #q{width:100%;margin-left:0}
  .sync:not(.warn){display:none}
  .dico{width:36px;height:36px}
- #sopen{margin-left:0}
+ #sopen,#ropen{margin-left:0}
  .filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
  .filters .chip,.filters .tog{flex:none}
  .filters #q{display:none}
@@ -207,6 +210,7 @@ body.out .tabs,body.out #grp,body.out .filters,body.out .dico,body.out #sync{dis
    <button data-v="inbox">Inbox</button>
   </nav>
   <button class="dico" id="dopen" aria-label="Open the overview diagram" title="Overview diagram"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="9.5" width="5" height="5" rx="1"/><rect x="16.5" y="3" width="5" height="5" rx="1"/><rect x="16.5" y="16" width="5" height="5" rx="1"/><path d="M7.5 12h4.5M12 5.5v13M12 5.5h4.5M12 18.5h4.5"/></svg></button>
+  <button class="dico" id="ropen" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   <button class="dico" id="sopen" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
  </div>
  <div class="filters" id="filters"></div>
@@ -408,7 +412,7 @@ function renderFilters(){
  f.innerHTML=chips+`<label class="tog"><input type="checkbox" id="nowOnly" ${S.nowOnly?'checked':''}>Only what I can start now</label><label class="tog"><input type="checkbox" id="quickOnly" ${S.quickOnly?'checked':''}>Quick ones</label><input id="q" type="search" placeholder="Search" value="${esc(q)}" aria-label="Search tasks">`;
  f.style.display=S.view==='inbox'?'none':'';
 }
-function renderTabs(){const g=document.getElementById('grp');g.innerHTML=`<button class="chip g" data-grp="space" aria-pressed="${S.groupSpace}" title="Group by company">Company</button><button class="chip g" data-grp="area" aria-pressed="${S.groupArea}" title="Group by area">Area</button>`;g.style.display=S.view==='map'?'':'none';const n=S.inbox.length;for(const b of document.querySelectorAll('#tabs button')){b.setAttribute('aria-pressed',b.dataset.v===S.view);if(b.dataset.v==='inbox')b.innerHTML='Inbox'+(n?`<span class="n">${n}</span>`:'')}}
+function renderTabs(){const g=document.getElementById('grp');g.innerHTML=`<button class="chip g" data-grp="space" aria-pressed="${S.groupSpace}" title="Group by company">Company</button><button class="chip g" data-grp="area" aria-pressed="${S.groupArea}" title="Group by area">Area</button>`;g.style.display=S.view==='map'?'':'none';document.getElementById('sopen').style.display=S.view==='inbox'?'':'none';document.getElementById('ropen').style.display=S.view==='inbox'?'none':'';const n=S.inbox.length;for(const b of document.querySelectorAll('#tabs button')){b.setAttribute('aria-pressed',b.dataset.v===S.view);if(b.dataset.v==='inbox')b.innerHTML='Inbox'+(n?`<span class="n">${n}</span>`:'')}}
 
 /* map */
 function card({key,title,sub,ts,focus,add,where}){
@@ -418,7 +422,7 @@ function card({key,title,sub,ts,focus,add,where}){
  const hidden=ts.length-ts.filter(avail).length;
  const foot=[later&&later+' later',blk&&blk+' blocked',wait&&wait+' waiting',some&&some+' someday'].filter(Boolean).join(' · ');
  const head=title?`<header><h3><button data-focus="${focus}" title="Focus on this">${sub?`<small>${esc(sub)}</small>`:''}${esc(title)}</button></h3><span class="cnt">${ts.filter(avail).length}</span><button class="ico" data-add="${add}" aria-label="Add a task to ${esc(title)}">+</button></header>`:'';
- return `<article class="area">${head}${shown.length?`<ul class="tl"${title?'':' style="padding-top:6px"'}>${shown.map(t=>row(t,where)).join('')}</ul>`:'<p class="empty"'+(title?'':' style="padding-top:10px"')+'>Nothing to start now</p>'}${hidden&&S.nowOnly?`<footer><span>${esc(foot)}</span><button data-open="${key}">${open?'Hide':'Show all'}</button></footer>`:''}</article>`;
+ return `<article class="area">${head}${shown.length?`<ul class="tl"${title?'':' style="padding-top:6px"'}>${shown.map(t=>row(t,where)).join('')}</ul>`:ts.length?'<p class="empty"'+(title?'':' style="padding-top:10px"')+'>Nothing to start now</p>':''}${hidden&&S.nowOnly?`<footer><span>${esc(foot)}</span><button data-open="${key}">${open?'Hide':'Show all'}</button></footer>`:''}</article>`;
 }
 function renderMap(){
  const spaces=SPACES.filter(s=>S.space==='all'||S.space===s.id);
@@ -429,14 +433,14 @@ function renderMap(){
    const all=live(sp);const nowN=all.filter(avail).length;
    const flat=!ga||!sp.areas.length;
    const orph=all.filter(t=>!hasArea(t));
-   const body=flat?card({key:sp.id+'/*',ts:all,where:sp.areas.length?'area':false}):sp.areas.map(([aid,an])=>card({key:sp.id+'/'+aid,title:an,ts:all.filter(t=>t.area===aid),focus:sp.id+'/'+aid,add:sp.id+'/'+aid})).join('')+(orph.length?card({key:sp.id+'/-',title:'No area',ts:orph,focus:sp.id+'/',add:sp.id+'/'+firstArea(sp.id)}):'');
-   return `<section class="space"><h2>${esc(sp.name)}<small>${nowN} to start now</small>${flat?`<button class="ico" data-add="${sp.id}/${firstArea(sp.id)}" aria-label="Add a task to ${esc(sp.name)}">+</button>`:''}</h2>${body}</section>`;
+   const body=flat?(all.length?card({key:sp.id+'/*',ts:all,where:sp.areas.length?'area':false}):''):sp.areas.map(([aid,an])=>[aid,an,all.filter(t=>t.area===aid)]).filter(x=>x[2].length).map(([aid,an,ts])=>card({key:sp.id+'/'+aid,title:an,ts,focus:sp.id+'/'+aid,add:sp.id+'/'+aid})).join('')+(orph.length?card({key:sp.id+'/-',title:'No area',ts:orph,focus:sp.id+'/',add:sp.id+'/'+firstArea(sp.id)}):'');
+   return `<section class="space"><h2>${esc(sp.name)}<small class="cnt" title="Tasks you can start now">${nowN}</small><button class="ico" data-add="${sp.id}/${firstArea(sp.id)}" aria-label="Add a task to ${esc(sp.name)}">+</button></h2>${body}</section>`;
   }).join('')}</div>`;
  }
  if(ga){
   return `<div class="cards">${spaces.flatMap(sp=>{const all=live(sp);
    const orph=all.filter(t=>!hasArea(t));
-   return sp.areas.length?sp.areas.map(([aid,an])=>card({key:sp.id+'/'+aid,title:an,sub:sp.name,ts:all.filter(t=>t.area===aid),focus:sp.id+'/'+aid,add:sp.id+'/'+aid})).concat(orph.length?[card({key:sp.id+'/-',title:'No area',sub:sp.name,ts:orph,focus:sp.id+'/',add:sp.id+'/'+firstArea(sp.id)})]:[]):[card({key:sp.id+'/*',title:sp.name,ts:all,focus:sp.id+'/',add:sp.id+'/'})];
+   return sp.areas.length?sp.areas.map(([aid,an])=>[aid,an,all.filter(t=>t.area===aid)]).filter(x=>x[2].length).map(([aid,an,ts])=>card({key:sp.id+'/'+aid,title:an,sub:sp.name,ts,focus:sp.id+'/'+aid,add:sp.id+'/'+aid})).concat(orph.length?[card({key:sp.id+'/-',title:'No area',sub:sp.name,ts:orph,focus:sp.id+'/',add:sp.id+'/'+firstArea(sp.id)})]:[]):[card({key:sp.id+'/*',title:sp.name,ts:all,focus:sp.id+'/',add:sp.id+'/'})];
   }).join('')}</div>`;
  }
  const all=spaces.flatMap(live);
@@ -722,6 +726,7 @@ SH.addEventListener('submit',e=>{if(!SET)return;e.preventDefault();const f=e.tar
  render();drawSettings();
 });
 document.getElementById('sopen').addEventListener('click',openSettings);
+document.getElementById('ropen').addEventListener('click',()=>{const b=document.getElementById('ropen');b.classList.add('spin');Promise.resolve(sync(true)).finally(()=>setTimeout(()=>b.classList.remove('spin'),400))});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>{REG=r}).catch(()=>{});
 boot();
 }
