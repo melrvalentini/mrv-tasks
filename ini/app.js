@@ -366,7 +366,7 @@ async function renderActivities(){V.innerHTML=pageHead('activities','VALENTINI',
 
 /* ---------- render ---------- */
 function render(){if(!AUTHED&&!USER)return;drawNav();
- if(NOACCESS){V.innerHTML=pageHead('items','INI','No access')+`<p class="pad">This account (${esc(EMAIL)}) can’t open the VALENTINI data. <button class="btn" id="so2">Sign out</button></p>`;document.getElementById('so2').onclick=signOut;return}
+ if(NOACCESS){V.innerHTML=pageHead('items','INI','Access refused')+`<p class="pad">Ask your admin for access.<br><span style="opacity:.7">Signed in as ${esc(EMAIL)}</span></p><p class="pad"><button class="btn" id="so2">Sign out</button></p>`;document.getElementById('so2').onclick=signOut;return}
  const r=route();
  if(r.kind==='activities'){renderActivities();return}
  if(r.kind==='c'&&C[r.t]){if(r.id)renderRec(r.t,r.id,r.q);else renderList(r.t,r.q);return}

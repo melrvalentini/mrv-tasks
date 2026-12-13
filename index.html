@@ -622,7 +622,16 @@ V.addEventListener('submit',async e=>{
  if(error){b.disabled=false;b.textContent='Sign in';lerr(/invalid/i.test(error.message)?'Wrong email or password.':/rate|too many/i.test(error.message)?'Too many tries. Wait a few minutes.':!navigator.onLine?'You’re offline. Connect to sign in.':error.message);return}
  if(data&&data.session)signedIn(data.session);
 });
-function signedIn(s){
+async function allowed(app){try{const{data,error}=await sb.rpc('my_apps');if(error||!data)return true;return data[app]!==false}catch(e){return true}}
+let REFUSED=false;
+function showRefused(email){
+ document.body.classList.add('out');closeSheet();closeDiag();
+ V.innerHTML=`<div class="login"><h2>Access refused</h2><p class="note" style="margin:0">Ask your admin for access.</p><p class="note" style="margin:8px 0 0">Signed in as ${esc(email||'')}</p><button class="btn" id="refout" type="button" style="margin-top:14px;width:100%">Sign out</button></div>`;
+ document.getElementById('refout').onclick=async()=>{try{await sb.auth.signOut({scope:'local'})}catch(e){}REFUSED=false;showLogin()};
+}
+async function signedIn(s){
+ if(!(await allowed('ini'))){REFUSED=true;AUTHED=false;if(location.hash.includes('access_token'))history.replaceState(null,'',location.pathname);if(USER)localStorage.removeItem(ck(USER));localStorage.removeItem('tasks.lastUser');USER=null;S=blank();showRefused(s.user.email);status();return}
+ REFUSED=false;
  const id=s.user.id;
  if(USER!==id){persist();USER=id;loadCache(id);localStorage.setItem('tasks.lastUser',id)}
  EMAIL=s.user.email||EMAIL;AUTHED=true;
@@ -645,7 +654,7 @@ async function boot(){
  else if(last&&(failed||!navigator.onLine)){AUTHED=false;state='offline';status()}
  else showLogin();
  sb.auth.onAuthStateChange((ev,s)=>{
-  if((ev==='SIGNED_IN'||ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')&&s&&(!AUTHED||USER!==s.user.id))setTimeout(()=>signedIn(s),0);
+  if(!REFUSED&&(ev==='SIGNED_IN'||ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')&&s&&(!AUTHED||USER!==s.user.id))setTimeout(()=>signedIn(s),0);
   if(ev==='SIGNED_OUT'&&AUTHED){AUTHED=false;status()}
  });
 }
