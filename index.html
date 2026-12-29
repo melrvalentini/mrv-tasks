@@ -193,6 +193,19 @@ body.out .tabs,body.out #grp,body.out .filters,body.out .dico,body.out #sync{dis
 .setrow input{flex:1;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 10px;font-size:16px;min-height:40px}
 .setrow.sub{padding-left:22px}
 .setrow .ico{flex:none}
+/* press and hold to delete */
+button[data-hold]{position:relative;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+button[data-hold].holding::after{content:attr(data-hold);content:attr(data-hold) / "";position:absolute;inset:-1px;display:grid;place-items:center;border-radius:inherit;background:#d32f2f;color:#fff;clip-path:inset(0 calc(100% - var(--hold,0)*100%) 0 0);pointer-events:none}
+body.holdon,body.holdon *{-webkit-user-select:none!important;user-select:none!important}
+#holdtip{position:fixed;left:0;top:0;z-index:95;max-width:min(300px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;font-size:13px;line-height:1.35;color:#fff;background:#33312f linear-gradient(#d32f2f,#d32f2f) no-repeat 0 0/calc(var(--hold,0)*100%) 100%;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;visibility:hidden}
+#holdtip.on{visibility:visible}
+/* grey shapes while data is loading */
+.skel{animation:skp 1.3s ease-in-out infinite alternate}
+.sk{display:inline-block;height:12px;border-radius:6px;background:#38352f;vertical-align:middle;max-width:100%}
+@keyframes skp{to{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}}
+.filters .skel{display:flex;gap:8px}
+.skel .t{padding:8px}
 /* drag and drop */
 .t{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .area.ghost{display:none}
@@ -330,6 +343,7 @@ async function sync(pull){
  try{await push();if(pull||!S.pulled)await pullAll();state='ok';lastErr=''}
  catch(e){state=isNet(e)?'offline':'error';lastErr=String(e&&e.message||e);if(state==='error'&&/JWT|token|auth/i.test(lastErr))state='auth'}
  syncing=false;
+ if(!S.pulled)render();
  if(queued){const p=queued===2;queued=0;return sync(p)}
  if(state!=='ok'&&pending().n)schedule(30000);
  status();
@@ -529,14 +543,25 @@ function renderInbox(){
  return `<div class="fhead"><h2>Inbox<small>Ideas and loose notes, sorted later by you or by Claude.</small></h2></div>
  <div class="card" style="padding:12px"><form id="capf"><textarea id="capin" placeholder="Type an idea or a task. It doesn't need a place yet." aria-label="Capture"></textarea><div class="acts"><span class="sp"></span><button class="btn pri">Save to inbox</button></div></form>
  <p class="note">Saved on this device first, then on your other devices once you’re online.</p></div>
- <div class="card">${S.inbox.length?S.inbox.slice().sort((a,b)=>a.at<b.at?1:-1).map(it=>`<div class="ib"><p>${esc(it.text)}</p><select data-file="${it.id}" aria-label="File this to"><option value="">File to…</option>${opts}</select><button class="btn" data-del="${it.id}">Delete</button></div>`).join(''):'<p class="empty">Inbox is empty.</p>'}</div>`;
+ <div class="card">${S.inbox.length?S.inbox.slice().sort((a,b)=>a.at<b.at?1:-1).map(it=>`<div class="ib"><p>${esc(it.text)}</p><select data-file="${it.id}" aria-label="File this to"><option value="">File to…</option>${opts}</select><button class="btn" data-del="${it.id}" data-hold="Delete" title="Press and hold to delete">Delete</button></div>`).join(''):'<p class="empty">Inbox is empty.</p>'}</div>`;
 }
 
+/* first time on this device, nothing saved here yet: grey shapes until the tasks arrive */
+function renderLoading(){
+ const f=document.getElementById('filters'),v=document.getElementById('view');f.style.display='';
+ if(state&&state!=='ok'&&!syncing){f.innerHTML='';v.innerHTML=`<p class="note">${state==='offline'?'You’re offline. Your tasks load once you’re connected.':state==='auth'?'Sign in again to load your tasks.':'Could not load your tasks.'}</p><button class="btn" data-retry>Try again</button>`;return}
+ const b=(w,h)=>`<span class="sk" style="width:${w}${h?`;height:${h}px`:''}"></span>`,n=(k,g)=>Array.from({length:k},(_,i)=>g(i)).join('');
+ f.innerHTML=`<div class="skel" aria-hidden="true">${[52,120,92,84,104].map(w=>`<span class="sk" style="width:${w}px;height:38px;border-radius:999px"></span>`).join('')}</div>`;
+ const rows=(k,s)=>n(k,i=>`<div class="t">${b('20px',20)}${b(40+((i+s)*37)%42+'%',14)}</div>`);
+ v.innerHTML=`<div class="skel" role="status" aria-label="Loading">${S.view==='map'?`<div class="map">${n(4,s=>`<section class="space"><h2>${b('110px',14)}</h2>${n(2-s%2,a=>`<article class="area">${rows(4-(s+a)%3,s+a)}</article>`)}</section>`)}</div>`:`<div class="fhead"><h2>${b('180px',22)}</h2></div><div class="card">${rows(8,1)}</div>`}</div>`;
+}
 function render(){
  if(!USER||document.body.classList.contains('out'))return;
  if(DRAG&&DRAG.on){DRAG.again=true;return}
  buildSpaces();
- renderTabs();renderFilters();
+ renderTabs();
+ if(!S.pulled&&!S.spaces.length&&!S.tasks.length&&!S.inbox.length){renderLoading();return}
+ renderFilters();
  const v=document.getElementById('view');
  v.innerHTML=S.view==='map'?renderMap():S.view==='focus'?renderFocus():S.view==='soon'?renderSoon():renderInbox();
  save();
@@ -621,7 +646,7 @@ function drawSheet(){
  <div class="g2"><div class="fld"><label for="f_bd">Time block on calendar</label><input type="date" id="f_bd" value="${esc(t.block_date)}"></div><div class="fld"><label for="f_bs">From</label><input type="time" id="f_bs" value="${esc(t.block_start)}"></div><div class="fld"><label for="f_be">To</label><input type="time" id="f_be" value="${esc(t.block_end)}"></div></div>
  <div class="fld"><label for="f_blk">Blocked by</label><select id="f_blk"><option value="">Add a task that has to happen first…</option>${others.map(x=>`<option value="${x.id}">${esc(spaceName(x.space))}: ${esc(x.title)}</option>`).join('')}</select><div class="blk">${t.blocked_by.map(b=>{const x=byId(b);return x?`<span>${esc(x.title)}<button data-unblk="${b}" aria-label="Remove">×</button></span>`:''}).join('')}</div></div>
  <div class="fld"><label for="f_notes">Notes</label><textarea id="f_notes" style="min-height:70px">${esc(t.notes)}</textarea></div>
- <div class="acts">${t.id?'<button class="btn warn" id="s_del">Delete</button>':''}<span class="sp"></span><button class="btn" id="s_close">Cancel</button><button class="btn pri" id="s_save">Save</button></div>`;
+ <div class="acts">${t.id?'<button class="btn warn" id="s_del" data-hold="Delete" title="Press and hold to delete">Delete</button>':''}<span class="sp"></span><button class="btn" id="s_close">Cancel</button><button class="btn pri" id="s_save">Save</button></div>`;
 }
 function readSheet(){const g=id=>document.getElementById(id);const t=editing;
  t.title=g('f_title').value.trim();t.space=g('f_space').value;t.area=g('f_area')?g('f_area').value:'';t.status=g('f_status').value;t.who=g('f_who').value;
@@ -642,6 +667,7 @@ document.getElementById('filters').addEventListener('change',e=>{if(e.target.id=
 document.getElementById('filters').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase().trim();const pos=e.target.selectionStart;render();const n=document.getElementById('q');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 const V=document.getElementById('view');
 V.addEventListener('click',e=>{
+ if(e.target.closest('[data-retry]')){sync(true);render();return}
  const d=e.target.closest('[data-done]');
  if(d){const t=byId(d.dataset.done);const prev=t.status;t.status=prev==='done'?'next':'done';t.done_at=t.status==='done'?today():'';t.touched=today();render();if(t.status==='done')toast('Done: '+t.title,()=>{t.status=prev;t.done_at=''});return}
  const ed=e.target.closest('[data-edit]');if(ed){openSheet(ed.dataset.edit);return}
@@ -671,6 +697,48 @@ SH.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(editing||SET)closeSheet();else if(DG.classList.contains('on'))closeDiag()}
  if(e.key==='n'&&!editing&&!SET&&USER&&!document.body.classList.contains('out')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();openSheet('',S.fspace&&S.fspace!=='*'?{space:S.fspace,area:S.farea||firstArea(S.fspace)}:{})}});
+/* ---------- press and hold to delete ----------
+   Any button with data-hold="its label" fills with red while it is pressed (finger, mouse, Enter or Space)
+   and only then gets its click. Letting go early, sliding off or scrolling cancels it. data-holdnote adds a line to the tip. */
+(()=>{
+ const MS=900;let H=null,go=false,eat=false,eatKey='',tipT=0;
+ const tip=document.createElement('div');tip.id='holdtip';tip.setAttribute('role','status');document.body.appendChild(tip);
+ const btn=e=>e.target&&e.target.closest?e.target.closest('button[data-hold]'):null;
+ const hush=()=>{clearTimeout(tipT);tip.classList.remove('on')};
+ function say(el,msg,ms){
+  tip.textContent=msg;tip.classList.add('on');const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-12>8?r.top-h-12:r.bottom+12)+'px';
+  clearTimeout(tipT);if(ms)tipT=setTimeout(hush,ms)}
+ const paint=(el,p)=>{el.style.setProperty('--hold',p);tip.style.setProperty('--hold',p)};
+ function start(el,by){
+  H={el,by,t0:performance.now()};el.classList.add('holding');document.body.classList.add('holdon');paint(el,0);
+  say(el,'Keep holding to delete'+(el.dataset.holdnote?'. '+el.dataset.holdnote:''));requestAnimationFrame(step)}
+ function stop(){if(!H)return;const el=H.el;H=null;el.classList.remove('holding');document.body.classList.remove('holdon');paint(el,0);hush()}
+ // on a busy device the last frame can be late: go by the time held
+ function release(){if(H.el.isConnected&&!H.el.disabled&&performance.now()-H.t0>=MS){done();return}const el=H.el;stop();say(el,'Press and hold to delete',1800)}
+ function step(){
+  if(!H)return;if(!H.el.isConnected||H.el.disabled){stop();return}
+  const p=Math.min(1,(performance.now()-H.t0)/MS);paint(H.el,p);if(p<1)requestAnimationFrame(step);else done()}
+ function done(){
+  const{el,by}=H;stop();if(typeof by==='string')eatKey=by;else eat=true;
+  try{if(navigator.vibrate)navigator.vibrate(12)}catch(_){}
+  go=true;try{el.click()}finally{go=false}}
+ const on=(t,f)=>window.addEventListener(t,f,true);
+ on('pointerdown',e=>{eat=false;const el=btn(e);if(!el||el.disabled||H||e.button>0||e.isPrimary===false)return;start(el,e.pointerId)});
+ on('pointermove',e=>{if(!H||e.pointerId!==H.by)return;const r=H.el.getBoundingClientRect(),s=14;if(e.clientX<r.left-s||e.clientX>r.right+s||e.clientY<r.top-s||e.clientY>r.bottom+s)stop()});
+ on('pointerup',e=>{if(H&&e.pointerId===H.by)release();if(eat)setTimeout(()=>{eat=false},400)});
+ on('pointercancel',e=>{if(H&&e.pointerId===H.by)stop()});
+ on('keydown',e=>{
+  if(eatKey&&e.repeat&&e.key===eatKey){e.preventDefault();e.stopPropagation();return}
+  if(H&&e.key==='Escape'){stop();e.stopPropagation();return}
+  const el=btn(e);if(!el||(e.key!=='Enter'&&e.key!==' '))return;
+  e.preventDefault();e.stopPropagation();if(!H&&!e.repeat&&!el.disabled)start(el,e.key)});
+ on('keyup',e=>{if(H&&H.by===e.key){e.preventDefault();release()}if(e.key===eatKey)eatKey=''});
+ // a plain click never deletes, and letting go after a delete never presses what is now underneath
+ on('click',e=>{if(go)return;const el=btn(e);if(!eat&&!el)return;e.preventDefault();e.stopImmediatePropagation();if(eat)eat=false;else if(!tip.classList.contains('on'))say(el,'Press and hold to delete',1800)});
+ on('contextmenu',e=>{if(H||btn(e))e.preventDefault()});
+ window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
+})();
 /* sign-in: email and password, for the one account set up in Supabase */
 let LMAIL=localStorage.getItem('tasks.email')||'';
 function showLogin(msg){
@@ -733,11 +801,11 @@ function drawSettings(){
  document.getElementById('sh').innerHTML=`<h3>Settings</h3>
  <p class="note" style="margin-top:0">${AUTHED?`Signed in as ${esc(EMAIL)}.`:'Not signed in.'} <span id="setsync"></span></p>
  <div class="lbl" style="margin-top:14px">Companies and areas</div>
- ${SPACES.map(sp=>`<div class="setsp"><div class="setrow"><input data-rsp="${sp.id}" value="${esc(sp.name)}" aria-label="Company name"><button class="ico" data-delsp="${sp.id}" aria-label="Delete ${esc(sp.name)}">×</button></div>
-  ${sp.areas.map(([a,n])=>`<div class="setrow sub"><input data-rar="${a}" value="${esc(n)}" aria-label="Area name"><button class="ico" data-delar="${a}" aria-label="Delete ${esc(n)}">×</button></div>`).join('')}
+ ${SPACES.map(sp=>`<div class="setsp"><div class="setrow"><input data-rsp="${sp.id}" value="${esc(sp.name)}" aria-label="Company name"><button class="ico" data-delsp="${sp.id}" data-hold="×" title="Press and hold to delete" aria-label="Press and hold to delete ${esc(sp.name)}">×</button></div>
+  ${sp.areas.map(([a,n])=>`<div class="setrow sub"><input data-rar="${a}" value="${esc(n)}" aria-label="Area name"><button class="ico" data-delar="${a}" data-hold="×" title="Press and hold to delete" aria-label="Press and hold to delete ${esc(n)}">×</button></div>`).join('')}
   <form class="setrow sub" data-addar="${sp.id}"><input placeholder="Add an area to ${esc(sp.name)}" aria-label="New area"><button class="btn">Add</button></form></div>`).join('')}
  <form class="setrow setsp" data-addsp="1"><input placeholder="Add a company" aria-label="New company"><button class="btn">Add</button></form>
- ${ns?`<div class="lbl" style="margin-top:16px">Sample tasks</div><p class="note">The test tasks, meetings and inbox notes from the prototype.</p><button class="btn" id="s_rmsample">Remove the ${ns} sample items</button>`:''}
+ ${ns?`<div class="lbl" style="margin-top:16px">Sample tasks</div><p class="note">The test tasks, meetings and inbox notes from the prototype.</p><button class="btn" id="s_rmsample" data-hold="Remove the ${ns} sample items" data-holdnote="Your own tasks stay.">Remove the ${ns} sample items</button>`:''}
  <div class="lbl" style="margin-top:16px">Reminder alerts</div><div id="s_alerts"><p class="note">Checking this device…</p></div>
  <div class="acts" style="margin-top:18px"><button class="btn warn" id="s_out">Sign out</button><span class="sp"></span><button class="btn" id="s_sync">Refresh</button><button class="btn pri" id="s_close">Done</button></div>`;
  const ss=document.getElementById('setsync'),st=document.getElementById('sync');if(ss&&st)ss.textContent=st.textContent?st.textContent+'.':'';
@@ -780,7 +848,7 @@ SH.addEventListener('click',e=>{if(!SET)return;
  if(e.target.id==='s_atest'){alertsTest(e.target);return}
  if(e.target.id==='s_aoff'){alertsOff();return}
  if(e.target.id==='s_sync'){sync(true).then(()=>{if(SET)drawSettings()});return}
- if(e.target.id==='s_rmsample'){if(!confirm('Remove all the sample tasks, meetings and inbox notes? Your own tasks stay.'))return;
+ if(e.target.id==='s_rmsample'){
   const gone=new Set(S.tasks.filter(t=>t.sample).map(t=>t.id));S.tasks=S.tasks.filter(t=>!t.sample);for(const t of S.tasks)if(t.blocked_by.some(b=>gone.has(b)))t.blocked_by=t.blocked_by.filter(b=>!gone.has(b));
   S.events=S.events.filter(x=>!x.sample);S.inbox=S.inbox.filter(x=>!x.sample);render();drawSettings();toast('Sample items removed');return}
  const ds=e.target.closest('[data-delsp]');if(ds){const id=ds.dataset.delsp;const n=S.tasks.filter(t=>t.space===id).length;
