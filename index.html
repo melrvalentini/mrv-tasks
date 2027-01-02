@@ -211,7 +211,7 @@ body.holdon,body.holdon *{-webkit-user-select:none!important;user-select:none!im
 .area.ghost{display:none}
 body.dragging .area.ghost{display:block}
 body:not(.dragging) .space>h2:not(:has(~ .area:not(.ghost))){margin-bottom:2px}
-body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
+body.dragging{overflow-anchor:none;-webkit-user-select:none;user-select:none;cursor:grabbing}
 body.dragging ul.tl[data-drop]:empty{min-height:40px}
 body.dragging .area.over{border-color:var(--acc)}
 body.dragging .card.over{border-color:var(--acc)}
@@ -568,6 +568,35 @@ function render(){
  if(DG.classList.contains('on'))renderDiag();
 }
 
+/* ---------- scroll by itself while something is being moved ----------
+   Near the top or bottom of the screen the page scrolls, faster toward the edge, for as long as the thing is held there.
+   start(x, y, moved, side): side = an element that also scrolls sideways. moved() runs after each scroll step, so the drop
+   place follows the page. at(x, y) on every move, stop() when it ends. Same code in MRV Studio and Tasks. */
+const edge=(()=>{
+ const ZONE=120,SIDE=64,FAST=1200;let H=null;
+ // the part of the screen you can see: under the top bar, above the phone's menu
+ function rows(){const t=document.querySelector('.top,body>header'),n=document.getElementById('tabs');
+  return[t?Math.max(0,t.getBoundingClientRect().bottom):0,n&&getComputedStyle(n).position==='fixed'?n.getBoundingClientRect().top:innerHeight]}
+ // -1 to 1. What was picked up near an edge waits until it is moved toward that edge
+ function pull(k,p,a,b,zone){const z=Math.min(zone,(b-a)/4),up=a+z-p,dn=p-b+z,d=up>0?-up:dn>0?dn:0;
+  if(!d||(p-H[k+'0'])*d>12*Math.abs(d))H[k+'ok']=true;
+  return H[k+'ok']?Math.sign(d)*Math.min(1,Math.abs(d)/z)**2:0}
+ function pulls(){const[a,b]=rows();const r=H.side&&H.side.getBoundingClientRect();
+  return[r?pull('x',H.x,Math.max(0,r.left),Math.min(innerWidth,r.right),SIDE):0,pull('y',H.y,a,b,ZONE)]}
+ function step(now){if(!H)return;H.raf=0;const[px,py]=pulls();if(!px&&!py)return;
+  if(!H.t0)H.t0=H.t=now;const v=FAST*Math.min(50,now-H.t)/1000*Math.min(1,(now-H.t0)/350);H.t=now;
+  H.rx+=px*v;H.ry+=py*v;const dx=Math.trunc(H.rx),dy=Math.trunc(H.ry);H.rx-=dx;H.ry-=dy;
+  const y=scrollY,x=H.side?H.side.scrollLeft:0;
+  if(dy)scrollBy(0,dy);if(dx)H.side.scrollLeft+=dx;
+  if(scrollY!==y||(H.side&&H.side.scrollLeft!==x))H.moved();
+  if(H)H.raf=requestAnimationFrame(step)}
+ function at(x,y){if(!H)return;H.x=x;H.y=y;const on=pulls().some(Boolean);
+  if(!on){cancelAnimationFrame(H.raf);H.raf=0}
+  else if(!H.raf){H.t0=H.rx=H.ry=0;H.raf=requestAnimationFrame(step)}}
+ function stop(){if(H)cancelAnimationFrame(H.raf);H=null}
+ return{start(x,y,moved,side){stop();H={x,y,x0:x,y0:y,moved,side,raf:0,rx:0,ry:0}},at,stop}
+})();
+
 /* drag and drop: press and hold on a phone, or click and drag on a computer */
 let DRAG=null,NOCLICK=0;
 function dragStart(){const d=DRAG;d.on=true;d.li.classList.remove('pressing');
@@ -575,7 +604,7 @@ function dragStart(){const d=DRAG;d.on=true;d.li.classList.remove('pressing');
  const g=d.li.cloneNode(true);g.classList.add('dragghost');g.style.width=r.width+'px';g.removeAttribute('data-tid');document.body.appendChild(g);d.ghost=g;
  d.li.classList.add('dragsrc');document.body.classList.add('dragging');d.home=d.li.closest('ul.tl');
  if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
- dragMove(d.x,d.y);tick()}
+ edge.start(d.sx,d.sy,()=>dragMove(d.x,d.y));edge.at(d.x,d.y);dragMove(d.x,d.y)}
 function targetList(x,y){const el=document.elementFromPoint(x,y);if(!el)return null;
  let ul=el.closest('ul.tl[data-drop]');if(!ul){const box=el.closest('.area,.card');ul=box&&box.querySelector('ul.tl[data-drop]')}
  if(!ul)return null;if(DRAG.home.dataset.lock&&ul!==DRAG.home)return null;if(ul.dataset.lock&&ul!==DRAG.home)return null;return ul}
@@ -585,16 +614,12 @@ function dragMove(x,y){const d=DRAG;d.x=x;d.y=y;d.ghost.style.transform=`transla
  const items=[...ul.children].filter(li=>li!==d.li);let before=null;
  for(const li of items){const r=li.getBoundingClientRect();if(y<r.top+r.height/2){before=li;break}}
  if(before)ul.insertBefore(d.li,before);else ul.appendChild(d.li)}
-function tick(){const d=DRAG;if(!d||!d.on)return;const top=(document.querySelector('.top')||{}).getBoundingClientRect?document.querySelector('.top').getBoundingClientRect().bottom:0;
- const tabs=document.getElementById('tabs');const bot=tabs&&getComputedStyle(tabs).position==='fixed'?tabs.getBoundingClientRect().top:innerHeight;
- let v=0;if(d.y<top+50)v=-Math.min(18,(top+50-d.y)/3);else if(d.y>bot-50)v=Math.min(18,(d.y-bot+50)/3);
- if(v){window.scrollBy(0,v);dragMove(d.x,d.y)}requestAnimationFrame(tick)}
 function placeIn(ul,id){const ids=[...ul.querySelectorAll(':scope>li[data-tid]')].map(li=>li.dataset.tid);const ts=ids.map(byId).filter(Boolean);const i=ids.indexOf(id);
  const prev=ts[i-1],next=ts[i+1],others=ts.filter(t=>t.id!==id),t=byId(id);
  if(others.every(hasSort)){if(!prev&&!next)return;if(!prev){t.sort=next.sort-1024;return}if(!next){t.sort=prev.sort+1024;return}
   const m=(prev.sort+next.sort)/2;if(m>prev.sort&&m<next.sort){t.sort=m;return}}
  const base=Math.min(0,...others.filter(hasSort).map(x=>x.sort));ts.forEach((x,k)=>{x.sort=base+(k+1)*1024})}
-function dragEnd(cancel){const d=DRAG;DRAG=null;clearTimeout(d.timer);if(d.li)d.li.classList.remove('pressing');if(!d.on)return;
+function dragEnd(cancel){const d=DRAG;DRAG=null;edge.stop();clearTimeout(d.timer);if(d.li)d.li.classList.remove('pressing');if(!d.on)return;
  d.ghost.remove();document.body.classList.remove('dragging');NOCLICK=Date.now();
  const ul=d.li.closest('ul.tl[data-drop]');const id=d.id,t=byId(id);
  const moved=!cancel&&ul&&t&&(ul!==d.home||[...ul.children].indexOf(d.li)!==d.index);
@@ -611,7 +636,7 @@ document.getElementById('view').addEventListener('pointerdown',e=>{if(DRAG||e.bu
  if(touch){li.classList.add('pressing');DRAG.timer=setTimeout(()=>{if(DRAG&&!DRAG.on)dragStart()},380)}});
 window.addEventListener('pointermove',e=>{const d=DRAG;if(!d||!e.isPrimary)return;
  if(!d.on){const far=Math.hypot(e.clientX-d.sx,e.clientY-d.sy);if(d.touch){if(far>10)dragEnd(true)}else if(far>6){d.x=e.clientX;d.y=e.clientY;dragStart()}return}
- e.preventDefault();dragMove(e.clientX,e.clientY)},{passive:false});
+ e.preventDefault();edge.at(e.clientX,e.clientY);dragMove(e.clientX,e.clientY)},{passive:false});
 window.addEventListener('pointerup',e=>{if(DRAG&&e.isPrimary)dragEnd(false)});
 window.addEventListener('pointercancel',e=>{if(DRAG&&e.isPrimary)dragEnd(true)});
 document.addEventListener('touchmove',e=>{if(DRAG&&DRAG.on)e.preventDefault()},{passive:false});
